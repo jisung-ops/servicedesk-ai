@@ -37,8 +37,14 @@ public final class TicketDtos {
      */
     public record AddCommentRequest(
             @NotBlank(message = "내용을 입력해 주세요.") @Size(max = 5_000, message = "댓글은 5,000자까지 입력할 수 있습니다.") String body,
-            boolean internal,
-            boolean waitForCustomer) {
+            Boolean internal,
+            Boolean waitForCustomer) {
+
+        /** 화면이 플래그를 생략하면 false로 본다. Jackson 3은 primitive 필드가 비어 있으면 실패하므로 래퍼 타입으로 받는다. */
+        public AddCommentRequest {
+            internal = Boolean.TRUE.equals(internal);
+            waitForCustomer = Boolean.TRUE.equals(waitForCustomer);
+        }
     }
 
     /** 목록 검색 조건. 고객사 직원에게는 서버가 자기 회사 조건을 강제로 붙인다. */

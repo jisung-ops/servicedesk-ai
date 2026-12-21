@@ -51,6 +51,16 @@ class TicketControllerSecurityTest {
             """;
 
     @Test
+    @DisplayName("댓글은 내용만 보내도 된다: 생략한 플래그는 false")
+    void commentFlagsDefaultToFalse() throws Exception {
+        mvc.perform(post("/api/tickets/1/comments").with(user(CUSTOMER)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"확인했습니다.\"}"))
+                .andExpect(status().isOk());
+        verify(ticketService).addComment(eq(CUSTOMER), eq(1L),
+                eq(new TicketDtos.AddCommentRequest("확인했습니다.", false, false)));
+    }
+
+    @Test
     @DisplayName("로그인하지 않으면 401")
     void anonymousGets401() throws Exception {
         mvc.perform(get("/api/tickets")).andExpect(status().isUnauthorized());
