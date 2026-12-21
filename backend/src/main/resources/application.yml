@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: servicedesk-ai
+  docker:
+    compose:
+      # 저장소 루트의 compose.yaml로 PostgreSQL을 띄운다(backend 폴더에서 실행 기준).
+      file: ../compose.yaml
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+
+servicedesk:
+  # 처리 기한(SLA) 계산 기준: 한국 시간 평일 09:00~18:00, 공휴일 제외
+  sla:
+    zone: Asia/Seoul
+    business-start: "09:00"
+    business-end: "18:00"
+    holidays:
+      - 2026-12-25
+      - 2027-01-01
+      - 2027-02-08
+      - 2027-02-09
+      - 2027-03-01
+  demo-data:
+    # 첫 실행 시 가상의 고객사·계정·요청을 넣는다(시연용).
+    enabled: true

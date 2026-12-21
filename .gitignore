@@ -1,0 +1,19 @@
+# 비밀 값(API 키 등)은 절대 올리지 않는다
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 빌드 결과
+build/
+.gradle/
+node_modules/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db
