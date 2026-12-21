@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import com.servicedesk.member.Member;
 import com.servicedesk.member.MemberRepository;
 import com.servicedesk.member.MemberRole;
 import com.servicedesk.ticket.Ticket;
+import com.servicedesk.ticket.TicketCreatedEvent;
 import com.servicedesk.ticket.TicketHistory;
 import com.servicedesk.ticket.TicketHistoryRepository;
 import com.servicedesk.ticket.TicketNumbers;
@@ -46,11 +48,13 @@ public class DemoDataInitializer implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final BusinessCalendar calendar;
     private final SlaProperties slaProperties;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public DemoDataInitializer(CustomerRepository customerRepository, MemberRepository memberRepository,
             TicketRepository ticketRepository, TicketHistoryRepository historyRepository,
-            PasswordEncoder passwordEncoder, BusinessCalendar calendar, SlaProperties slaProperties, Clock clock) {
+            PasswordEncoder passwordEncoder, BusinessCalendar calendar, SlaProperties slaProperties,
+            ApplicationEventPublisher events, Clock clock) {
         this.customerRepository = customerRepository;
         this.memberRepository = memberRepository;
         this.ticketRepository = ticketRepository;
@@ -58,6 +62,7 @@ public class DemoDataInitializer implements ApplicationRunner {
         this.passwordEncoder = passwordEncoder;
         this.calendar = calendar;
         this.slaProperties = slaProperties;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -104,5 +109,7 @@ public class DemoDataInitializer implements ApplicationRunner {
                 calendar.plusBusinessHours(createdAt, priority.slaBusinessHours()), createdAt));
         historyRepository.save(new TicketHistory(ticket, requester, TicketHistory.Action.CREATED,
                 requester.getName() + " 요청 접수", createdAt));
+        // 실제 등록과 같이, 커밋 후 AI 분류가 돌도록 한다.
+        events.publishEvent(new TicketCreatedEvent(ticket.getId()));
     }
 }

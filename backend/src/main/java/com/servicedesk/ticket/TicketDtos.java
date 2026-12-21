@@ -32,6 +32,14 @@ public final class TicketDtos {
     public record ChangeStatusRequest(@NotNull TicketStatus status) {
     }
 
+    /** 담당자가 분류를 직접 고친다. 네 항목 모두 필요하다. */
+    public record UpdateClassificationRequest(
+            @NotNull(message = "유형을 골라 주세요.") TicketType type,
+            @NotNull(message = "업무 영역을 골라 주세요.") TicketModule module,
+            @NotNull(message = "고객 감정을 골라 주세요.") Sentiment sentiment,
+            @NotNull(message = "긴급도를 골라 주세요.") TicketPriority priority) {
+    }
+
     /**
      * 댓글. 담당자는 internal(내부 메모) 또는 waitForCustomer(답변 후 고객 확인 요청)를 쓸 수 있다.
      */
@@ -61,7 +69,7 @@ public final class TicketDtos {
 
     public record TicketSummaryResponse(
             Long id, String ticketNo, String customerName, String title,
-            TicketStatus status, TicketPriority priority, TicketType type, String module, Sentiment sentiment,
+            TicketStatus status, TicketPriority priority, TicketType type, TicketModule module, Sentiment sentiment,
             PersonResponse assignee, Instant dueAt, long remainingBusinessMinutes, boolean overdue, Instant createdAt) {
     }
 

@@ -15,6 +15,17 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  ai:
+    # 기본은 AI 모델을 연결하지 않는다(키 없이도 실행·테스트되도록). Gemini는 gemini 프로필에서 켠다.
+    model:
+      chat: none
+      embedding:
+        text: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      decision: none
   data:
     web:
       pageable:
@@ -39,6 +50,13 @@ servicedesk:
       - 2027-02-08
       - 2027-02-09
       - 2027-03-01
+  ai:
+    classification:
+      # 요청이 등록되면 커밋 후 백그라운드에서 바로 분류한다.
+      auto: true
+      # 실패하거나 서버 재시작으로 멈춘 분류를 다시 시도하는 주기와 최대 시도 횟수
+      retry-interval: PT5M
+      max-attempts: 3
   demo-data:
     # 첫 실행 시 가상의 고객사·계정·요청을 넣는다(시연용).
     enabled: true

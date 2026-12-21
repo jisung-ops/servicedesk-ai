@@ -41,8 +41,9 @@ import com.servicedesk.ticket.TicketStatus;
 /**
  * 실제 PostgreSQL(Testcontainers)과 시연용 데이터로 업무 흐름을 확인한다.
  * Docker가 없는 환경에서는 건너뛴다.
+ * 자동 AI 분류는 끈다: 백그라운드 분류가 버전을 올리면 버전 확인 테스트가 그때그때 달라진다(분류는 ClassificationIntegrationTest).
  */
-@SpringBootTest
+@SpringBootTest(properties = "servicedesk.ai.classification.auto=false")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 @Testcontainers(disabledWithoutDocker = true)

@@ -20,7 +20,7 @@ import jakarta.persistence.ManyToOne;
 public class TicketHistory {
 
     public enum Action {
-        CREATED, ASSIGNED, STATUS_CHANGED, COMMENTED, CLASSIFIED
+        CREATED, ASSIGNED, STATUS_CHANGED, COMMENTED, CLASSIFIED, CLASSIFY_FAILED
     }
 
     @Id

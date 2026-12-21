@@ -1,0 +1,12 @@
+# Gemini로 요청을 분류한다. 실행: GEMINI_API_KEY를 넣고 --spring.profiles.active=gemini
+spring:
+  ai:
+    model:
+      chat: google-genai
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY}
+        chat:
+          model: ${GEMINI_MODEL:gemini-3.5-flash}
+          # 분류는 매번 같은 답이 나오는 편이 좋다.
+          temperature: 0.0

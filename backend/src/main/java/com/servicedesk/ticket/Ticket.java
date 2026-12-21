@@ -62,8 +62,9 @@ public class Ticket {
     @Column(length = 30)
     private TicketType type;
 
+    @Enumerated(EnumType.STRING)
     @Column(length = 50)
-    private String module;
+    private TicketModule module;
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
@@ -72,6 +73,10 @@ public class Ticket {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ClassificationStatus classificationStatus;
+
+    /** AI 분류를 시도한 횟수(성공·실패 모두). 실패한 분류를 몇 번까지 다시 할지 판단한다. */
+    @Column(nullable = false)
+    private int classificationAttempts;
 
     @Column(nullable = false)
     private Instant dueAt;
@@ -122,6 +127,56 @@ public class Ticket {
         }
         this.updatedAt = now;
     }
+
+    // ---------- 분류 ----------
+
+    /**
+     * AI 분류 결과를 반영한다. 담당자가 직접 고친 분류(MANUAL)는 덮어쓰지 않고 false를 돌려준다.
+     * newDueAt: 분류된 긴급도로 접수 시각부터 다시 계산한 처리 기한.
+     */
+    public boolean applyAiClassification(TicketClassification result, Instant newDueAt, Instant now) {
+        classificationAttempts++;
+        if (classificationStatus == ClassificationStatus.MANUAL) {
+            return false;
+        }
+        apply(result, newDueAt, now);
+        this.classificationStatus = ClassificationStatus.DONE;
+        return true;
+    }
+
+    /** AI 분류 실패. 요청 처리는 그대로 진행되고, 나중에 다시 시도한다. */
+    public void markClassificationFailed() {
+        classificationAttempts++;
+        if (classificationStatus != ClassificationStatus.MANUAL) {
+            this.classificationStatus = ClassificationStatus.FAILED;
+        }
+    }
+
+    /** 담당자가 분류를 직접 고친다. 이후 AI가 자동으로 덮어쓰지 않는다. */
+    public void classifyManually(TicketClassification result, Instant newDueAt, Instant now) {
+        apply(result, newDueAt, now);
+        this.classificationStatus = ClassificationStatus.MANUAL;
+    }
+
+    /** 담당자가 AI 재분류를 요청했다: 직접 고친 분류였더라도 다시 AI에 맡긴다. 시도 횟수도 새로 센다. */
+    public void requestReclassification() {
+        this.classificationStatus = ClassificationStatus.PENDING;
+        this.classificationAttempts = 0;
+    }
+
+    private void apply(TicketClassification result, Instant newDueAt, Instant now) {
+        this.type = result.type();
+        this.module = result.module();
+        this.sentiment = result.sentiment();
+        this.priority = result.priority();
+        // 이미 완료된 요청은 기한을 바꾸지 않는다(기한 준수 여부가 달라지면 안 된다).
+        if (status.isOpen()) {
+            this.dueAt = newDueAt;
+        }
+        this.updatedAt = now;
+    }
+
+    // ---------- 상태 ----------
 
     public void changeStatus(TicketStatus next, Instant now) {
         if (!status.canMoveTo(next)) {
@@ -185,7 +240,7 @@ public class Ticket {
         return type;
     }
 
-    public String getModule() {
+    public TicketModule getModule() {
         return module;
     }
 
@@ -195,6 +250,10 @@ public class Ticket {
 
     public ClassificationStatus getClassificationStatus() {
         return classificationStatus;
+    }
+
+    public int getClassificationAttempts() {
+        return classificationAttempts;
     }
 
     public Instant getDueAt() {

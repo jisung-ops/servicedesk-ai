@@ -1,6 +1,7 @@
 package com.servicedesk.ticket;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -40,4 +41,19 @@ public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecif
              where t.id = :id and t.assignee is null and t.status = com.servicedesk.ticket.TicketStatus.RECEIVED
             """)
     int claimIfUnassigned(@Param("id") Long id, @Param("agent") Member agent, @Param("now") Instant now);
+
+    /**
+     * 다시 분류할 요청: 실패했거나, 등록된 지 한참 지났는데 아직 분류 전인 요청(서버 재시작 등으로 멈춘 경우).
+     * 담당자가 직접 고친 분류(MANUAL)와 시도 횟수를 다 쓴 요청은 제외한다.
+     */
+    @Query("""
+            select t.id from Ticket t
+             where t.classificationAttempts < :maxAttempts
+               and (t.classificationStatus = com.servicedesk.ticket.ClassificationStatus.FAILED
+                    or (t.classificationStatus = com.servicedesk.ticket.ClassificationStatus.PENDING
+                        and t.createdAt < :staleBefore))
+             order by t.createdAt
+            """)
+    List<Long> findIdsToReclassify(@Param("maxAttempts") int maxAttempts, @Param("staleBefore") Instant staleBefore,
+            Pageable pageable);
 }

@@ -26,6 +26,7 @@ import com.servicedesk.auth.MemberDetailsService;
 import com.servicedesk.auth.MemberPrincipal;
 import com.servicedesk.auth.SecurityConfig;
 import com.servicedesk.member.MemberRole;
+import com.servicedesk.ticket.ai.TicketClassificationService;
 
 /** 컨트롤러 앞단의 보안 규칙: 로그인, 역할, CSRF, 입력 검사. 서비스는 가짜(mock)로 바꾼다. */
 @WebMvcTest(TicketController.class)
@@ -40,6 +41,9 @@ class TicketControllerSecurityTest {
 
     @MockitoBean
     MemberDetailsService memberDetailsService;
+
+    @MockitoBean
+    TicketClassificationService classificationService;
 
     private static final MemberPrincipal CUSTOMER = new MemberPrincipal(1L, "c@hanbit.demo", "이서연",
             MemberRole.CUSTOMER, 10L, "한빛유통", null);
@@ -157,4 +161,49 @@ class TicketControllerSecurityTest {
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(ticketService);
     }
+
+    @Test
+    @DisplayName("고객사 직원은 분류를 고치거나 AI 재분류를 요청할 수 없다(403)")
+    void customerCannotTouchClassification() throws Exception {
+        mvc.perform(patch("/api/tickets/5/classification").with(user(CUSTOMER)).with(csrf()).header("If-Match", "0")
+                        .contentType(MediaType.APPLICATION_JSON).content(CLASSIFICATION_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/tickets/5/classify").with(user(CUSTOMER)).with(csrf()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(ticketService, classificationService);
+    }
+
+    @Test
+    @DisplayName("분류 직접 수정: 네 항목 모두 필요하고, 정해진 값만 받는다")
+    void classificationValidation() throws Exception {
+        mvc.perform(patch("/api/tickets/5/classification").with(user(AGENT)).with(csrf()).header("If-Match", "2")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"BUG\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.module").exists())
+                .andExpect(jsonPath("$.fields.priority").exists());
+        mvc.perform(patch("/api/tickets/5/classification").with(user(AGENT)).with(csrf()).header("If-Match", "2")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CLASSIFICATION_BODY.replace("ACCOUNT", "PAYROLL")))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(ticketService);
+
+        mvc.perform(patch("/api/tickets/5/classification").with(user(AGENT)).with(csrf()).header("If-Match", "2")
+                        .contentType(MediaType.APPLICATION_JSON).content(CLASSIFICATION_BODY))
+                .andExpect(status().isOk());
+        verify(ticketService).updateClassification(eq(AGENT), eq(5L), eq(new TicketDtos.UpdateClassificationRequest(
+                TicketType.QUESTION, TicketModule.ACCOUNT, Sentiment.NEUTRAL, TicketPriority.LOW)), eq(2L));
+    }
+
+    @Test
+    @DisplayName("담당자의 AI 재분류 요청은 분류 후 최신 상세를 돌려준다")
+    void agentCanReclassify() throws Exception {
+        mvc.perform(post("/api/tickets/5/classify").with(user(AGENT)).with(csrf()))
+                .andExpect(status().isOk());
+        verify(classificationService).reclassify(5L);
+        verify(ticketService).get(AGENT, 5L);
+    }
+
+    private static final String CLASSIFICATION_BODY = """
+            {"type":"QUESTION","module":"ACCOUNT","sentiment":"NEUTRAL","priority":"LOW"}
+            """;
 }

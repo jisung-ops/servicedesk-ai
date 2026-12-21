@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +27,7 @@ import com.servicedesk.ticket.TicketDtos.PersonResponse;
 import com.servicedesk.ticket.TicketDtos.TicketDetailResponse;
 import com.servicedesk.ticket.TicketDtos.TicketSearchCondition;
 import com.servicedesk.ticket.TicketDtos.TicketSummaryResponse;
+import com.servicedesk.ticket.TicketDtos.UpdateClassificationRequest;
 import com.servicedesk.ticket.TicketHistory.Action;
 import com.servicedesk.ticket.sla.BusinessCalendar;
 import com.servicedesk.ticket.sla.SlaProperties;
@@ -49,17 +51,19 @@ public class TicketService {
     private final TicketHistoryRepository historyRepository;
     private final MemberRepository memberRepository;
     private final BusinessCalendar calendar;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final ZoneId zone;
 
     public TicketService(TicketRepository ticketRepository, TicketCommentRepository commentRepository,
             TicketHistoryRepository historyRepository, MemberRepository memberRepository, BusinessCalendar calendar,
-            SlaProperties slaProperties, Clock clock) {
+            SlaProperties slaProperties, ApplicationEventPublisher events, Clock clock) {
         this.ticketRepository = ticketRepository;
         this.commentRepository = commentRepository;
         this.historyRepository = historyRepository;
         this.memberRepository = memberRepository;
         this.calendar = calendar;
+        this.events = events;
         this.clock = clock;
         this.zone = slaProperties.zone();
     }
@@ -72,13 +76,15 @@ public class TicketService {
         }
         Member requester = loadMember(principal.id());
         Instant now = clock.instant();
-        TicketPriority priority = TicketPriority.NORMAL; // AI 분류 전 기본값. 분류 후 다시 계산한다.
+        TicketPriority priority = TicketPriority.NORMAL; // AI 분류 전 기본값. 분류되면 긴급도와 기한을 다시 계산한다.
         Instant dueAt = calendar.plusBusinessHours(now, priority.slaBusinessHours());
         String ticketNo = TicketNumbers.format(now, zone, ticketRepository.nextTicketSequence());
 
         Ticket ticket = ticketRepository.save(new Ticket(ticketNo, requester, request.title().strip(),
                 request.content().strip(), priority, dueAt, now));
         record(ticket, requester, Action.CREATED, requester.getName() + " 요청 접수", now);
+        // 커밋된 뒤 AI 분류가 시작된다(TicketClassificationService). 등록 응답은 분류를 기다리지 않는다.
+        events.publishEvent(new TicketCreatedEvent(ticket.getId()));
         return detail(ticket, principal);
     }
 
@@ -112,7 +118,8 @@ public class TicketService {
         } else {
             spec = spec.and(TicketSpecifications.ofCustomer(principal.customerId()));
         }
-        return ticketRepository.findAll(spec, safePageable(pageable)).map(t -> summary(t, now));
+        boolean staff = principal.isStaff();
+        return ticketRepository.findAll(spec, safePageable(pageable)).map(t -> summary(t, now, staff));
     }
 
     @Transactional(readOnly = true)
@@ -156,6 +163,28 @@ public class TicketService {
         Ticket ticket = loadTicket(ticketId);
         checkVersion(ticket, expectedVersion);
         changeStatusInternal(ticket, loadMember(principal.id()), next, clock.instant());
+        return detail(ticket, principal);
+    }
+
+    /**
+     * 담당자가 분류를 직접 고친다(AI가 틀렸을 때). 이후 AI가 자동으로 덮어쓰지 않는다.
+     * 긴급도가 바뀌면 접수 시각 기준으로 처리 기한을 다시 계산한다.
+     */
+    public TicketDetailResponse updateClassification(MemberPrincipal principal, Long ticketId,
+            UpdateClassificationRequest request, long expectedVersion) {
+        requireStaff(principal);
+        Ticket ticket = loadTicket(ticketId);
+        checkVersion(ticket, expectedVersion);
+        Member actor = loadMember(principal.id());
+        Instant now = clock.instant();
+        TicketClassification result = new TicketClassification(request.type(), request.module(), request.sentiment(),
+                request.priority(), null);
+        TicketPriority before = ticket.getPriority();
+        ticket.classifyManually(result,
+                calendar.plusBusinessHours(ticket.getCreatedAt(), result.priority().slaBusinessHours()), now);
+        String detail = "분류 직접 수정: " + result.summary()
+                + (before != result.priority() ? " (긴급도 " + before.label() + " → " + result.priority().label() + ")" : "");
+        record(ticket, actor, Action.CLASSIFIED, detail, now);
         return detail(ticket, principal);
     }
 
@@ -233,10 +262,11 @@ public class TicketService {
         historyRepository.save(new TicketHistory(ticket, actor, action, detail, now));
     }
 
-    private TicketSummaryResponse summary(Ticket t, Instant now) {
+    /** 고객 감정(sentiment)은 담당자용 정보라 고객사 직원에게는 비워서 보낸다. */
+    private TicketSummaryResponse summary(Ticket t, Instant now, boolean staff) {
         long remaining = t.getStatus().isOpen() ? calendar.businessMinutesBetween(now, t.getDueAt()) : 0;
         return new TicketSummaryResponse(t.getId(), t.getTicketNo(), t.getCustomer().getName(), t.getTitle(),
-                t.getStatus(), t.getPriority(), t.getType(), t.getModule(), t.getSentiment(),
+                t.getStatus(), t.getPriority(), t.getType(), t.getModule(), staff ? t.getSentiment() : null,
                 PersonResponse.of(t.getAssignee()), t.getDueAt(), remaining, t.isOverdue(now), t.getCreatedAt());
     }
 
@@ -252,7 +282,7 @@ public class TicketService {
         List<HistoryResponse> history = staff
                 ? historyRepository.findByTicketIdOrderByCreatedAtAsc(t.getId()).stream().map(HistoryResponse::of).toList()
                 : null;
-        return new TicketDetailResponse(summary(t, now), t.getContent(), PersonResponse.of(t.getRequester()),
+        return new TicketDetailResponse(summary(t, now, staff), t.getContent(), PersonResponse.of(t.getRequester()),
                 t.getClassificationStatus(), staff ? t.getStatus().nextStatuses() : Set.of(),
                 t.getResolvedAt(), t.getVersion(), comments, history);
     }

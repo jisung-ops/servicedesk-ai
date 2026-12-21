@@ -25,6 +25,8 @@ import com.servicedesk.ticket.TicketDtos.PageResponse;
 import com.servicedesk.ticket.TicketDtos.TicketDetailResponse;
 import com.servicedesk.ticket.TicketDtos.TicketSearchCondition;
 import com.servicedesk.ticket.TicketDtos.TicketSummaryResponse;
+import com.servicedesk.ticket.TicketDtos.UpdateClassificationRequest;
+import com.servicedesk.ticket.ai.TicketClassificationService;
 
 import jakarta.validation.Valid;
 
@@ -37,9 +39,11 @@ import jakarta.validation.Valid;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final TicketClassificationService classificationService;
 
-    public TicketController(TicketService ticketService) {
+    public TicketController(TicketService ticketService, TicketClassificationService classificationService) {
         this.ticketService = ticketService;
+        this.classificationService = classificationService;
     }
 
     @PostMapping
@@ -92,5 +96,25 @@ public class TicketController {
     public TicketDetailResponse changeStatus(@AuthenticationPrincipal MemberPrincipal principal, @PathVariable Long id,
             @RequestHeader("If-Match") long version, @Valid @RequestBody ChangeStatusRequest request) {
         return ticketService.changeStatus(principal, id, request.status(), version);
+    }
+
+    /** 분류 직접 수정(AI가 틀렸을 때). 이후 AI가 덮어쓰지 않는다. */
+    @PatchMapping("/{id}/classification")
+    @PreAuthorize("hasAnyRole('AGENT', 'ADMIN')")
+    public TicketDetailResponse updateClassification(@AuthenticationPrincipal MemberPrincipal principal,
+            @PathVariable Long id, @RequestHeader("If-Match") long version,
+            @Valid @RequestBody UpdateClassificationRequest request) {
+        return ticketService.updateClassification(principal, id, request, version);
+    }
+
+    /**
+     * AI로 다시 분류한다. 결과가 나올 때까지 기다렸다가 최신 상세를 돌려준다.
+     * 분류에 실패해도 200이며, 응답의 classificationStatus가 FAILED로 온다.
+     */
+    @PostMapping("/{id}/classify")
+    @PreAuthorize("hasAnyRole('AGENT', 'ADMIN')")
+    public TicketDetailResponse reclassify(@AuthenticationPrincipal MemberPrincipal principal, @PathVariable Long id) {
+        classificationService.reclassify(id);
+        return ticketService.get(principal, id);
     }
 }

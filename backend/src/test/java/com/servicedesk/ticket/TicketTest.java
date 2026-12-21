@@ -116,4 +116,70 @@ class TicketTest {
         assertThat(TicketNumbers.format(NOW, seoul, 12345)).isEqualTo("SR-2612-12345");
         assertThatThrownBy(() -> TicketNumbers.format(NOW, seoul, 0)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    // ---------- 분류 ----------
+
+    private static final TicketClassification URGENT_BUG = new TicketClassification(TicketType.BUG,
+            TicketModule.ORDER_PAYMENT, Sentiment.NEGATIVE, TicketPriority.URGENT, "결제 장애");
+
+    @Test
+    @DisplayName("AI 분류를 반영하면 DONE, 시도 횟수 1, 긴급도와 처리 기한이 바뀐다")
+    void appliesAiClassification() {
+        Ticket t = newTicket();
+        Instant newDue = NOW.plusSeconds(600);
+
+        assertThat(t.applyAiClassification(URGENT_BUG, newDue, NOW)).isTrue();
+
+        assertThat(t.getClassificationStatus()).isEqualTo(ClassificationStatus.DONE);
+        assertThat(t.getClassificationAttempts()).isEqualTo(1);
+        assertThat(t.getType()).isEqualTo(TicketType.BUG);
+        assertThat(t.getModule()).isEqualTo(TicketModule.ORDER_PAYMENT);
+        assertThat(t.getPriority()).isEqualTo(TicketPriority.URGENT);
+        assertThat(t.getDueAt()).isEqualTo(newDue);
+    }
+
+    @Test
+    @DisplayName("담당자가 직접 고친 분류는 AI가 덮어쓰지 않는다. 실패해도 MANUAL은 그대로")
+    void manualClassificationWins() {
+        Ticket t = newTicket();
+        TicketClassification manual = new TicketClassification(TicketType.QUESTION, TicketModule.ACCOUNT,
+                Sentiment.NEUTRAL, TicketPriority.LOW, null);
+        t.classifyManually(manual, NOW.plusSeconds(7200), NOW);
+
+        assertThat(t.applyAiClassification(URGENT_BUG, NOW.plusSeconds(600), NOW)).isFalse();
+        t.markClassificationFailed();
+
+        assertThat(t.getClassificationStatus()).isEqualTo(ClassificationStatus.MANUAL);
+        assertThat(t.getPriority()).isEqualTo(TicketPriority.LOW);
+        assertThat(t.getType()).isEqualTo(TicketType.QUESTION);
+    }
+
+    @Test
+    @DisplayName("실패하면 FAILED와 시도 횟수 증가, 재분류 요청은 PENDING과 횟수 0으로 되돌린다")
+    void failureAndReclassification() {
+        Ticket t = newTicket();
+        t.markClassificationFailed();
+        t.markClassificationFailed();
+        assertThat(t.getClassificationStatus()).isEqualTo(ClassificationStatus.FAILED);
+        assertThat(t.getClassificationAttempts()).isEqualTo(2);
+
+        t.requestReclassification();
+        assertThat(t.getClassificationStatus()).isEqualTo(ClassificationStatus.PENDING);
+        assertThat(t.getClassificationAttempts()).isZero();
+    }
+
+    @Test
+    @DisplayName("이미 완료된 요청은 분류가 바뀌어도 처리 기한을 바꾸지 않는다")
+    void closedTicketKeepsDueAt() {
+        Ticket t = newTicket();
+        t.assignTo(agent, NOW);
+        t.changeStatus(TicketStatus.IN_PROGRESS, NOW);
+        t.changeStatus(TicketStatus.RESOLVED, NOW);
+        Instant originalDue = t.getDueAt();
+
+        t.applyAiClassification(URGENT_BUG, NOW.plusSeconds(1), NOW);
+
+        assertThat(t.getPriority()).isEqualTo(TicketPriority.URGENT);
+        assertThat(t.getDueAt()).isEqualTo(originalDue);
+    }
 }
