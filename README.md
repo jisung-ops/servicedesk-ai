@@ -42,18 +42,11 @@ cd backend
 ./gradlew bootRun     # compose.yaml의 PostgreSQL이 자동으로 뜨고, 첫 실행 시 시연 데이터가 들어갑니다
 ```
 
-Gemini로 분류하려면 [Google AI Studio](https://aistudio.google.com/apikey)에서 API 키를 받아 `gemini` 프로필로 실행합니다. 키가 없으면 키워드 규칙으로 분류합니다.
+Gemini로 분류하려면 [Google AI Studio](https://aistudio.google.com/apikey)에서 API 키를 받아 `backend/.env`에 넣고(`.env.example` 참고, git에 올라가지 않음) `gemini` 프로필로 실행합니다. 키가 없으면 키워드 규칙으로 분류합니다.
 
 ```bash
-GEMINI_API_KEY=발급받은_키 ./gradlew bootRun --args='--spring.profiles.active=gemini'
-# 모델을 바꾸려면 GEMINI_MODEL=gemini-3.5-flash-lite 처럼 지정
-```
-
-Windows PowerShell에서는:
-
-```powershell
-$env:GEMINI_API_KEY = "발급받은_키"
-./gradlew bootRun --args="--spring.profiles.active=gemini"
+./gradlew bootRun --args='--spring.profiles.active=gemini'
+# 기본 모델은 gemini-3.5-flash-lite. 바꾸려면 GEMINI_MODEL=gemini-3.5-flash 처럼 지정
 ```
 
 ### 시연 계정 (비밀번호 모두 `demo1234!`)

@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
@@ -111,8 +112,9 @@ public class TicketClassificationService {
         try {
             result = classifier.classify(input.title(), input.content());
         } catch (RuntimeException e) {
-            // 고객 글이 로그에 남지 않도록 예외 종류와 메시지만 남긴다.
-            log.warn("요청 {} 분류 실패({}): {}", ticketId, classifier.name(), e.toString());
+            // 고객 글이 로그에 남지 않도록 예외 종류와 메시지만 남긴다. 가장 깊은 원인(예: 429 사용량 초과)도 함께 남긴다.
+            log.warn("요청 {} 분류 실패({}): {} / 원인: {}", ticketId, classifier.name(), e.toString(),
+                    NestedExceptionUtils.getMostSpecificCause(e).toString());
             return saveWithRetry(ticketId, ticket -> {
                 ticket.markClassificationFailed();
                 record(ticket, Action.CLASSIFY_FAILED,

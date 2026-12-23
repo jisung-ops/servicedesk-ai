@@ -1,6 +1,9 @@
 spring:
   application:
     name: servicedesk-ai
+  config:
+    # backend/.env의 비밀 값(GEMINI_API_KEY 등)을 읽는다. 파일이 없어도 실행된다. .env는 git에 올리지 않는다.
+    import: optional:file:.env[.properties]
   docker:
     compose:
       # 저장소 루트의 compose.yaml로 PostgreSQL을 띄운다(backend 폴더에서 실행 기준).

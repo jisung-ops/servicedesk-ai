@@ -103,4 +103,16 @@ class GeminiTicketClassifierTest {
                 {"type":"BUG","module":"OTHER","sentiment":"NEUTRAL","reason":"긴급도 없음"}
                 """).classify("t", "c")).isInstanceOf(RuntimeException.class);
     }
+
+    @Test
+    @DisplayName("프롬프트에 모든 유형·업무 영역·감정·긴급도 값과 판단 기준이 들어 있다(enum을 늘리고 프롬프트를 빠뜨리지 않도록)")
+    void promptCoversEveryValue() {
+        for (Enum<?>[] values : new Enum<?>[][] { TicketType.values(), TicketModule.values(), Sentiment.values(),
+                TicketPriority.values() }) {
+            for (Enum<?> v : values) {
+                assertThat(GeminiTicketClassifier.SYSTEM_PROMPT).contains(v.name());
+            }
+        }
+        assertThat(GeminiTicketClassifier.SYSTEM_PROMPT).contains("다시 문의");
+    }
 }

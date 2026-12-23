@@ -7,6 +7,9 @@ spring:
       genai:
         api-key: ${GEMINI_API_KEY}
         chat:
-          model: ${GEMINI_MODEL:gemini-3.5-flash}
+          # 분류는 가벼운 작업이라 빠르고 무료 사용량 한도가 넉넉한 lite 모델을 쓴다(실측 건당 약 1초).
+          model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
           # 분류는 매번 같은 답이 나오는 편이 좋다.
           temperature: 0.0
+          # 분류는 깊이 생각할 일이 아니어서 추론 단계를 줄여 응답 시간을 줄인다(MINIMAL·LOW·MEDIUM·HIGH).
+          thinking-level: ${GEMINI_THINKING_LEVEL:LOW}
